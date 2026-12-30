@@ -1,43 +1,52 @@
-# دليل المطوّر — IP-TOR-Variable
+# Developer guide
 
-الملف ده ليك انت بس. بيشرح الأداة ملف ملف بالبلدي، وإزاي تضيف فحص جديد.
+How the tool is built, file by file, and how to add a check.
 
-## الفكرة
+## Flow
 
-الأداة بتكلم Tor على جهازك من ناحيتين: بورت SOCKS (9050) اللي بيخرج منه الترافيك، وبورت التحكم (9051) اللي منه بنطلب هوية جديدة. الفكرة إننا مانفترضش إن التدوير حصل: بنسأل "أنا ظاهر بأي IP؟" قبل وبعد، وبنعيد المحاولة لحد ما الـIP يتغير فعلاً، وبنشوف الـrelay اللي خرجنا منه في دليل Tor (Onionoo).
+The tool talks to Tor in two places: the SOCKS port (9050) that carries the traffic, and the control port (9051) that accepts a request for a new identity. It never assumes a rotation happened: it asks which address it appears as before and after, retries until the address really changes, and looks the exit relay up in the Tor directory.
 
-## الملفات
+## Files
 
 ### `iptor/config.py`
-الإعدادات الافتراضية والتحقق منها. بيقرا ملف JSON لو انت بعتّه، وبيتحقق إن البورتات أرقام صح وإن `rotation_interval` مش أقل من `min_seconds_between_newnym` — لأن Tor بيرفض طلبات NEWNYM المتقاربة، ولو سمحنا بفاصل أقل كنا هنطلع تقرير فيه تدويرات وهمية.
+
+Defaults and validation. It reads a JSON file when one is passed, checks that the ports are numbers, and refuses any `rotation_interval` shorter than `min_seconds_between_newnym`, because Tor rate limits NEWNYM and a shorter interval would produce a report full of rotations that never happened.
 
 ### `iptor/tor_control.py`
-غلاف حوالين `stem`. بيفتح اتصال ببورت التحكم، يعمل authenticate (بكوكي أو باسورد)، ويجيب نسخة Tor وحالة الـbootstrap، ويبعت `Signal.NEWNYM`، ويقرا الـcircuits. أي مشكلة بتتحول لـ`TorError` برسالة مفهومة بدل ما الأداة تقع.
+
+A thin wrapper around `stem`: connect to the control port, authenticate with a cookie or a password, read the Tor version and bootstrap phase, send `Signal.NEWNYM`, and read the circuit list. Every failure becomes a `TorError` with a readable message.
 
 ### `iptor/checks.py`
-بيسأل `check.torproject.org/api/ip` من خلال بروكسي SOCKS، وبيرجع الـIP و`IsTor`. وفيه `direct_ip` اللي بيسأل نفس الخدمة من غير بروكسي، و`leak_report` اللي بيقارن الاتنين: لو الاتنين نفس الـIP يبقى في تسريب والترافيك مش خارج من Tor.
+
+Asks `check.torproject.org/api/ip` through the SOCKS proxy and returns the address and the Tor flag. `direct_ip` asks the same service without the proxy, and `leak_report` compares the two: if they match, the traffic is not going through Tor.
 
 ### `iptor/onionoo.py`
-بيسأل `onionoo.torproject.org` بالـIP ويطلع بيانات الـrelay: الاسم، الـfingerprint، البلد، الـAS، إنه شغال، وإنه حامل علم Exit. ده اللي بيخلي الأداة تقول "خرجت من relay حقيقي اسمه كذا" مش بس "الـIP اتغير".
+
+Queries the Tor directory for an address and returns the relay nickname, fingerprint, country, autonomous system, whether it is running and whether it carries the Exit flag. This is what lets the tool say which relay it came out of instead of only that the address changed.
 
 ### `iptor/rotation.py`
-قلب التدوير. `rotate` بياخد عدد ومسافة زمنية، وكل لفة: يطلب هوية جديدة، يستنى لحد ما الـIP يتغير (`wait_for_new_exit` بتجرب بفترات متزايدة)، يسجل الحدث، ويسأل Onionoo عن الـrelay. الأخطاء بتتسجل جوه الحدث بدل ما توقف الحلقة.
+
+The rotation loop. For each round it requests a new identity, waits for the address to change (`wait_for_new_exit` retries with growing delays), records the event, and looks the relay up. Errors are recorded on the event instead of stopping the loop.
 
 ### `iptor/report.py`
-بيطبع سطر لكل تدوير، وبيجمع ملخص (نجح/فشل/عدد تغيرات الـIP/عدد الـIPs المختلفة/كام واحدة اتأكد إنها Tor)، وبيكتب JSON كامل.
+
+Prints one line per rotation, summarises the run (succeeded, failed, address changes, unique addresses, Tor confirmed) and writes the full JSON report.
 
 ### `iptor/cli.py`
-أربع أوامر: `check` و`rotate` و`verify-exit` و`config`، مع أكواد خروج واضحة (0 تمام، 2 Tor مش شغال، 3 تسريب، 4 مش relay معروف).
+
+Four commands with explicit exit codes: 0 for a clean run, 1 for a bad configuration or a failed rotation, 2 when Tor is unreachable, 3 for a leak, 4 when the address is not a known relay, 5 when the relay has no Exit flag.
 
 ### `tests/`
-بتشتغل من غير Tor خالص: controller مزيف، session مزيفة، ومصدر IP متحكم فيه. بتتأكد إن التدوير بيتحقق منه فعلاً، وإن الـIP المتكرر بيتبعتله إعادة محاولة، وإن الأخطاء بتتسجل، وإن التسريب بيتكشف.
+
+The tests never touch a real Tor daemon: a fake controller, a fake HTTP session and a controlled address source are injected. They assert that rotations are verified, that a repeated address triggers a retry, that errors are recorded, that a leak is detected, and that the Onionoo parsing works.
 
 ### `legacy/`
-السكربت القديم `IPTOR.py` وسكربت التركيب `Install-tor.sh` محفوظين زي ما هما للمرجع.
 
-## إزاي تضيف فحص جديد
+The original single file script and its install script, kept for reference.
 
-1. لو الفحص بيحتاج شبكة، ضيفه في `checks.py` بشكل دالة بترجع dict أو بترمي `CheckError`.
-2. لو محتاج بيانات من Tor نفسه، ضيف ميثود في `tor_control.py`.
-3. اربطه في `cmd_check` جوه `cli.py` واختار كود الخروج المناسب.
-4. ضيف اختبار في `tests/` بfake session أو fake controller.
+## Adding a check
+
+1. If it needs the network, add it to `checks.py` as a function returning a dict or raising `CheckError`.
+2. If it needs Tor itself, add a method to `tor_control.py`.
+3. Wire it into `cmd_check` in `cli.py` and pick the exit code that fits.
+4. Add a test using a fake session or a fake controller.
