@@ -1,0 +1,13 @@
+{
+  "tor_socks_host": "127.0.0.1",
+  "tor_socks_port": 9050,
+  "tor_control_host": "127.0.0.1",
+  "tor_control_port": 9051,
+  "control_password": "",
+  "rotation_interval": 60,
+  "rotation_count": 10,
+  "min_seconds_between_newnym": 12,
+  "check_url": "https://check.torproject.org/api/ip",
+  "onionoo_url": "https://onionoo.torproject.org/details",
+  "request_timeout": 20
+}
