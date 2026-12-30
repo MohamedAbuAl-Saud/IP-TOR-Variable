@@ -101,6 +101,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="iptor",
         description="Rotate and verify Tor exit IPs with a real connection check and exit node verification.",
+        epilog='Mohamed Abu Al-Saud Izzat - Telegram @A_Y_TR - © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved.',
     )
     parser.add_argument("--version", action="version", version="ip-tor-variable " + __version__)
     parser.add_argument("--config", help="path to a JSON config file")

@@ -172,3 +172,12 @@ Tor is legal in most countries and this tool only talks to your own local Tor da
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Author
+
+Mohamed Abu Al-Saud Izzat
+Telegram: @A_Y_TR
+
+## Copyright
+
+© 2026 Mohamed Abu Al-Saud Izzat. All rights reserved.
